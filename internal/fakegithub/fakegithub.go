@@ -23,7 +23,8 @@ type Release struct {
 	Files             map[string][]byte
 }
 
-// Server serves the releases of any repository. Asked counts the lists.
+// Server serves the releases of any repository, of which the first is the
+// latest. Asked counts the lists.
 type Server struct {
 	URL      string
 	Releases []Release
@@ -54,6 +55,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, rest, _ := strings.Cut(r.URL.Path, "/releases/download/")
+	if _, name, ok := strings.Cut(r.URL.Path, "/releases/latest/download/"); ok && len(s.Releases) > 0 {
+		rest = s.Releases[0].Tag + "/" + name
+	}
 	for _, rel := range s.Releases {
 		if name, ok := strings.CutPrefix(rest, rel.Tag+"/"); ok && rel.Files[name] != nil {
 			w.Write(rel.Files[name])

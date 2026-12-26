@@ -5,13 +5,16 @@ A version manager for command-line programs, written in Go. It is the `cactus` c
 
 ## Using it with Cactus
 
-Download the archive for your system from the [releases](https://github.com/cactus-platform/graft/releases/latest),
-and put the `cactus` in it on your `PATH`, in the place of an older one. Then:
+On macOS and Linux:
 
 ```sh
-cactus update                 # install the latest CLI, and use it
-cactus deploy                 # every other command goes to the CLI
+curl -fsSL https://raw.githubusercontent.com/cactus-platform/graft/main/install.sh | sh
 ```
+
+[The script](install.sh) checks the download, puts `cactus` in `~/.local/bin` (or `$CACTUS_INSTALL_DIR`) and installs the
+latest CLI. On Windows, or by hand: download the archive for your system from the
+[releases](https://github.com/cactus-platform/graft/releases/latest), put the `cactus` in it on your `PATH`, in the
+place of an older one, and run `cactus update`.
 
 | Command | Does |
 |---|---|
