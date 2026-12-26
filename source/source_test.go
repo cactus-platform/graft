@@ -3,6 +3,8 @@ package source_test
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -64,5 +66,23 @@ func TestFetch(t *testing.T) {
 		if left, _ := os.ReadDir(dir); len(left) != 0 {
 			t.Errorf("%s leaves %v", v, left)
 		}
+	}
+}
+
+func TestAnInterruptedDownload(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "checksums.txt") {
+			for _, end := range []string{".tar.gz", ".zip"} {
+				fmt.Fprintf(w, "00  tool_1.0.0_%s_%s%s\n", runtime.GOOS, runtime.GOARCH, end)
+			}
+			return
+		}
+		w.Header().Set("Content-Length", "1000")
+		w.Write([]byte("half"))
+	}))
+	defer srv.Close()
+	err := source.GitHub{Repo: "me/tool", TagPrefix: "v", Web: srv.URL}.Fetch(context.Background(), "1.0.0", t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "interrupted") {
+		t.Fatal(err)
 	}
 }

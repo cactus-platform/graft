@@ -189,6 +189,39 @@ func TestVersions(t *testing.T) {
 	}
 }
 
+func TestAVersionWithoutItsProgramIsRepaired(t *testing.T) {
+	w := newWorld(t, "1.0.0", "1.1.0")
+	w.want("update 1.0.0", 0)
+	program := "tool"
+	if runtime.GOOS == "windows" {
+		program += ".exe"
+	}
+	if err := os.Remove(filepath.Join(w.dir, "data", "tool", "versions", "1.0.0", program)); err != nil {
+		t.Fatal(err)
+	}
+	w.want("x", 1, "tool 1.0.0 is not installed")
+	w.want("versions", 0, "* 1.0.0  not installed, default")
+	w.want("update 1.0.0", 0, "tool 1.0.0 installed")
+	w.want("x", 0, "1.0.0 args=x")
+
+	w.gh.Releases[1] = fakegithub.Build("v1.1.0", "tool", "1.1.0", "other", self)
+	w.want("update", 1, "does not contain")
+	w.want("x", 0, "1.0.0 args=x")
+}
+
+func TestNewNeedsANameAndASource(t *testing.T) {
+	for _, cfg := range []graft.Config{{Name: "tool"}, {Source: source.GitHub{}}} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("accepted: %+v", cfg)
+				}
+			}()
+			graft.New(cfg)
+		}()
+	}
+}
+
 func TestHelpOfItsCommands(t *testing.T) {
 	w := newWorld(t)
 	for _, c := range []string{"update", "use", "versions", "uninstall"} {

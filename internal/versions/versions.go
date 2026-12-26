@@ -42,16 +42,23 @@ func Match(want string, all []string) string {
 	return best
 }
 
-// Store is a folder of versions.
-type Store struct{ Dir string }
+// NotInstalled is the error for a version that is missing.
+type NotInstalled struct{ Tool, Version string }
+
+func (e *NotInstalled) Error() string { return e.Tool + " " + e.Version + " is not installed" }
+
+// Store is a folder of versions, which each contain the file Program.
+type Store struct{ Dir, Program string }
 
 // Path is the folder of a version.
 func (s Store) Path(v string) string { return filepath.Join(s.Dir, v) }
 
-// Has reports whether a version is installed.
-func (s Store) Has(v string) bool {
-	info, err := os.Stat(s.Path(v))
-	return Valid(v) && err == nil && info.IsDir()
+// Has reports whether a version is installed, with its program.
+func (s Store) Has(v string) bool { return Valid(v) && isFile(filepath.Join(s.Path(v), s.Program)) }
+
+func isFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // List returns the installed versions, the newest first.
@@ -62,7 +69,7 @@ func (s Store) List() ([]string, error) {
 	}
 	var all []string
 	for _, e := range entries {
-		if e.IsDir() && Valid(e.Name()) {
+		if s.Has(e.Name()) {
 			all = append(all, e.Name())
 		}
 	}
@@ -87,8 +94,16 @@ func (s Store) Install(ctx context.Context, v string, fetch func(ctx context.Con
 	if err := fetch(ctx, v, tmp); err != nil {
 		return err
 	}
+	if !isFile(filepath.Join(tmp, s.Program)) {
+		return fmt.Errorf("version %s does not contain %s", v, s.Program)
+	}
 	if err := os.Chmod(tmp, 0o755); err != nil {
 		return err
+	}
+	if !s.Has(v) { // a folder without the program is of no use
+		if err := os.RemoveAll(s.Path(v)); err != nil {
+			return err
+		}
 	}
 	err = os.Rename(tmp, s.Path(v))
 	if err != nil && s.Has(v) { // installed by another process meanwhile

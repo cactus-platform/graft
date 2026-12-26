@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -61,10 +60,10 @@ func (m manager) failed(name string, err error) error {
 		return nil
 	}
 	if errors.As(err, &e) {
-		if e.Command == "" {
-			e.Command = m.Name + " " + name
+		if e.Command != "" {
+			return err
 		}
-		return err
+		return &cambium.Error{Command: m.Name + " " + name, Hint: e.Hint, Code: e.Code, Err: err}
 	}
 	return &cambium.Error{Command: m.Name + " " + name, Err: err}
 }
@@ -193,8 +192,8 @@ func (m manager) useVersion(ctx context.Context, inv *cambium.Invocation, want s
 	return m.choose(ctx, inv, v)
 }
 
-// installed is a line of versions.
-type installed struct {
+// line is a line of versions.
+type line struct {
 	Version   string   `json:"version"`
 	Installed bool     `json:"installed"`
 	Used      bool     `json:"used"` // by a command run here and now
@@ -236,12 +235,18 @@ func (m manager) list(ctx context.Context, inv *cambium.Invocation, remote, asJS
 			return err
 		}
 		all = append(all, released...)
-		slices.SortFunc(all, func(a, b string) int { return versions.Compare(b, a) })
-		all = slices.Compact(all)
 	}
-	lines := []installed{}
+	// what is chosen but missing would explain an error
+	for _, v := range append(slices.Collect(maps.Values(c.Pins)), c.Default) {
+		if versions.Valid(v) {
+			all = append(all, v)
+		}
+	}
+	slices.SortFunc(all, func(a, b string) int { return versions.Compare(b, a) })
+	all = slices.Compact(all)
+	lines := []line{}
 	for _, v := range all {
-		lines = append(lines, installed{v, s.Has(v), v == used, v == c.Default, pinned(c.Pins, v)})
+		lines = append(lines, line{v, s.Has(v), v == used, v == c.Default, pinned(c.Pins, v)})
 	}
 	if asJSON {
 		e := json.NewEncoder(inv.Out)
@@ -261,12 +266,15 @@ func (m manager) list(ctx context.Context, inv *cambium.Invocation, remote, asJS
 		if remote && l.Installed {
 			notes = append(notes, "installed")
 		}
+		if !l.Installed && (l.Default || len(l.Pins) > 0) {
+			notes = append(notes, "not installed")
+		}
 		if l.Default {
 			notes = append(notes, "default")
 		}
 		notes = append(notes, l.Pins...)
-		line := fmt.Sprintf("%s %-*s  %s", mark, width, l.Version, strings.Join(notes, ", "))
-		if _, err := fmt.Fprintln(inv.Out, strings.TrimRight(line, " ")); err != nil {
+		text := fmt.Sprintf("%s %-*s  %s", mark, width, l.Version, strings.Join(notes, ", "))
+		if _, err := fmt.Fprintln(inv.Out, strings.TrimRight(text, " ")); err != nil {
 			return err
 		}
 	}
@@ -305,7 +313,7 @@ func (m manager) remove(inv *cambium.Invocation, v string) error {
 		return err
 	}
 	if !s.Has(v) {
-		return fmt.Errorf("%s %s is not installed", m.Name, v)
+		return &versions.NotInstalled{Tool: m.Name, Version: v}
 	}
 	users := pinned(c.Pins, v)
 	if c.Default == v {
@@ -350,11 +358,7 @@ func (m manager) updateSelf(ctx context.Context, inv *cambium.Invocation) error 
 	if err := m.Self.Fetch(ctx, v, tmp); err != nil {
 		return err
 	}
-	name := m.Name
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	if err := selfreplace.Replace(exe, filepath.Join(tmp, name)); err != nil {
+	if err := selfreplace.Replace(exe, filepath.Join(tmp, m.program())); err != nil {
 		return fmt.Errorf("cannot replace %s, nothing was changed: %w", exe, err)
 	}
 	fmt.Fprintf(inv.Out, "graft %s installed\n", v)

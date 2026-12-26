@@ -2,8 +2,11 @@
 package selfreplace
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/cactus-platform/graft/internal/atomicfile"
 )
@@ -24,12 +27,17 @@ func Replace(path, with string) error {
 		return atomicfile.Write(path, f, info.Mode().Perm())
 	}
 	// Windows does not overwrite a running program, but lets it be renamed.
-	next, old := path+".new", path+".old"
+	next := path + ".new"
 	defer os.Remove(next)
 	if err := atomicfile.Write(next, f, 0o755); err != nil {
 		return err
 	}
-	os.Remove(old) // from the last time
+	// Those from before may still run too, and then stay until the next time.
+	olds, _ := filepath.Glob(path + ".old-*")
+	for _, o := range olds {
+		os.Remove(o)
+	}
+	old := fmt.Sprintf("%s.old-%d", path, time.Now().UnixNano())
 	if err := os.Rename(path, old); err != nil {
 		return err
 	}

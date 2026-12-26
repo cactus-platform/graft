@@ -61,6 +61,7 @@ func TestErrors(t *testing.T) {
 		{"of a command", &cambium.Error{Command: "tool env set", Hint: "see: tool env set --help", Code: 2, Err: errors.New("no name")}, 2,
 			"tool env set: no name\nsee: tool env set --help\n"},
 		{"without a code", &cambium.Error{Err: errors.New("broken")}, 1, "tool: broken\n"},
+		{"empty", &cambium.Error{Code: 3}, 3, "tool: failed\n"},
 		{"already said", &cambium.ExitError{Code: 7}, 7, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {

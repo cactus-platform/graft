@@ -62,6 +62,8 @@ func split(args []string) (g global, rest []string) {
 			to = &g.Profile
 		case "--api":
 			to = &g.API
+		case "--token": // it does not choose the platform, but can come first too
+			to = &g.Token
 		default:
 			rest = append(rest, args[i])
 			continue
@@ -73,7 +75,8 @@ func split(args []string) (g global, rest []string) {
 			}
 			value = args[i]
 		}
-		*to, g.given = value, true
+		*to = value
+		g.given = g.given || option != "--token"
 	}
 	return g, rest
 }
@@ -124,7 +127,12 @@ func forPlatform(next cambium.Handler) cambium.Handler {
 	return func(ctx context.Context, inv *cambium.Invocation) error {
 		g, rest := split(inv.Args)
 		if len(rest) == 0 || !slices.Contains([]string{"update", "upgrade", "use", "versions", "uninstall"}, rest[0]) {
-			return next(ctx, inv)
+			err := next(ctx, inv)
+			if v, _ := choose(ctx, inv); v != "" && inv.Getenv("CACTUS_VERSION") == "" {
+				api, _ := platform(inv, g.Options)
+				err = hint(err, "", api)
+			}
+			return err
 		}
 		command := rest[0]
 		if g.missing != "" {
@@ -154,7 +162,7 @@ func forPlatform(next cambium.Handler) cambium.Handler {
 			}
 		}
 		if !g.given && fromAPI < 0 {
-			return next(ctx, inv)
+			return next(ctx, with(inv, rest))
 		}
 		if command == "versions" || command == "uninstall" {
 			return usageErr(command, "it is for all platforms, without --profile and --api")
@@ -170,8 +178,18 @@ func forPlatform(next cambium.Handler) cambium.Handler {
 			}
 			rest = append(rest, v)
 		}
-		return next(pin.With(ctx, api), with(inv, rest))
+		return hint(next(pin.With(ctx, api), with(inv, rest)), command, api)
 	}
+}
+
+// hint tells how to install a missing version for this platform only.
+func hint(err error, command, api string) error {
+	var missing *versions.NotInstalled
+	if !errors.As(err, &missing) {
+		return err
+	}
+	return &cambium.Error{Command: strings.TrimSpace(name + " " + command), Err: missing,
+		Hint: fmt.Sprintf("install it: %s update %s --api %s", name, missing.Version, api)}
 }
 
 func with(inv *cambium.Invocation, args []string) *cambium.Invocation {

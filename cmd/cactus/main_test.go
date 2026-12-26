@@ -123,6 +123,25 @@ func TestProblemsWithTheProfileAreLeftToTheCLI(t *testing.T) {
 	w.want("versions --profile staging", 2, "--profile")
 }
 
+func TestTheHintInstallsForTheSamePlatform(t *testing.T) {
+	w := newWorld(t)
+	w.want("update", 0)
+	hint := "cactus update 1.0.0 --api " + w.staging
+	w.want("use 1.0.0 --profile staging", 1, hint)
+	w.want("update 1.0.0 --profile staging", 0)
+	for _, e := range w.env {
+		if dir, ok := strings.CutPrefix(e, "XDG_DATA_HOME="); ok {
+			os.RemoveAll(filepath.Join(dir, "cactus", "versions", "1.0.0"))
+		}
+	}
+	w.want("deploy --profile staging", 1, hint)
+	w.want("versions", 0, "1.0.0  not installed, "+w.staging)
+	w.want(strings.TrimPrefix(hint, "cactus "), 0)
+	w.want("deploy --profile staging", 0, "cli 1.0.0:")
+	w.want("deploy", 0, "cli 1.2.0:")
+	w.want("--token x use 1.2.0", 0, "by default")
+}
+
 func TestUpdateFromTheAPI(t *testing.T) {
 	w := newWorld(t)
 	w.want("update", 0)

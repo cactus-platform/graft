@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"os/signal"
 
 	"github.com/cactus-platform/graft/cambium"
 )
@@ -15,7 +16,11 @@ func start(program string, inv *cambium.Invocation) error {
 			return err
 		}
 	}
-	// Ctrl-C reaches the child too, which decides what to do: this only waits.
+	// Ctrl-C reaches the child too, which decides what to do. This only waits,
+	// however often it is pressed.
+	ignored := make(chan os.Signal, 1)
+	signal.Notify(ignored, os.Interrupt)
+	defer signal.Stop(ignored)
 	c := exec.Command(program, inv.Args...)
 	c.Env, c.Stdin, c.Stdout, c.Stderr = inv.Env, inv.In, inv.Out, inv.Err
 	err := c.Run()

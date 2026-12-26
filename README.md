@@ -27,7 +27,7 @@ With `--profile` or `--api`, `update` and `use` choose the version for one platf
 `cactus use default --profile <name>` undoes it. What comes first wins:
 
 1. `$CACTUS_VERSION`
-2. the version of the platform in use
+2. the version pinned for the platform in use
 3. the default
 
 Versions are in `~/.local/share/cactus/versions` (or below `$XDG_DATA_HOME`, or `%LOCALAPPDATA%` on Windows),

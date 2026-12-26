@@ -32,7 +32,7 @@ func TestMatchTakesTheNewest(t *testing.T) {
 }
 
 func TestStore(t *testing.T) {
-	s := versions.Store{Dir: filepath.Join(t.TempDir(), "versions")}
+	s := versions.Store{Dir: filepath.Join(t.TempDir(), "versions"), Program: "tool"}
 	if all, err := s.List(); err != nil || len(all) != 0 {
 		t.Fatal(all, err)
 	}
